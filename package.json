@@ -3,8 +3,9 @@
   "displayName": "FrontierBuddy",
   "description": "A cute pixel-art covered wagon that trundles across a panel and narrates what your editor is up to.",
   "version": "1.0.0",
-  "publisher": "frontier-buddy",
+  "publisher": "GeorgiaNelson",
   "license": "MIT",
+  "icon": "media/icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/gnelson-bantha/FrontierBuddy.git"
