@@ -14,9 +14,13 @@ const THROTTLE_MS = 900;
  * cannot distinguish the agent's actions from the user's own.
  *
  * @param onStatus Callback invoked with each derived status string.
+ * @param onBuildFailed Callback invoked when a task exits non-zero (build failed).
  * @returns A disposable that tears down all event subscriptions.
  */
-export function createActivityMonitor(onStatus: (text: string) => void): vscode.Disposable {
+export function createActivityMonitor(
+  onStatus: (text: string) => void,
+  onBuildFailed?: () => void
+): vscode.Disposable {
   // Subscriptions for the activity events; rewired when the setting toggles.
   let eventSubs: vscode.Disposable[] = [];
 
@@ -83,7 +87,39 @@ export function createActivityMonitor(onStatus: (text: string) => void): vscode.
       }),
       vscode.window.onDidChangeTextEditorSelection(() => schedule('Reading code...')),
       vscode.window.onDidOpenTerminal(() => schedule('Running command...')),
-      vscode.tasks.onDidStartTask((e) => schedule(statusForTask(e.execution.task)))
+      vscode.tasks.onDidStartTask((e) => schedule(statusForTask(e.execution.task))),
+      vscode.tasks.onDidEndTaskProcess((e) => {
+        if (typeof e.exitCode !== 'number') {
+          return;
+        }
+        schedule(statusForTaskEnd(e.execution.task, e.exitCode));
+        if (e.exitCode !== 0 && onBuildFailed) {
+          onBuildFailed();
+        }
+      })
+    );
+
+    // Disk-level watcher: catches file changes that never surface as
+    // text-document events — most importantly agent edits to files that aren't
+    // open in a visible editor. Noise (build output, deps, VCS) is filtered out.
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*');
+    eventSubs.push(
+      watcher,
+      watcher.onDidChange((uri) => {
+        if (!isNoisyPath(uri)) {
+          schedule('Writing code...');
+        }
+      }),
+      watcher.onDidCreate((uri) => {
+        if (!isNoisyPath(uri)) {
+          schedule('Creating files...');
+        }
+      }),
+      watcher.onDidDelete((uri) => {
+        if (!isNoisyPath(uri)) {
+          schedule('Removing files...');
+        }
+      })
     );
   };
 
@@ -144,4 +180,39 @@ function statusForTask(task: vscode.Task): string {
     return 'Building project...';
   }
   return 'Running task...';
+}
+
+/**
+ * Maps a finished task + exit code to a pass/fail status. Non-zero = failed.
+ * @param task The task that finished.
+ * @param exitCode The task process exit code (0 = success).
+ * @returns A short status string.
+ */
+function statusForTaskEnd(task: vscode.Task, exitCode: number): string {
+  const name = `${task.name}`.toLowerCase();
+  const kind =
+    name.includes('test')
+      ? 'Tests'
+      : name.includes('build') || name.includes('compile')
+        ? 'Build'
+        : 'Task';
+  return exitCode === 0 ? `${kind} passed!` : `${kind} failed!`;
+}
+
+/**
+ * Reports whether a changed path is background noise that should not produce a
+ * status (build output, dependencies, version control, logs). Keeps the
+ * disk-level watcher focused on meaningful source edits.
+ * @param uri The changed file's URI.
+ * @returns True if the path should be ignored.
+ */
+function isNoisyPath(uri: vscode.Uri): boolean {
+  if (uri.scheme !== 'file') {
+    return true;
+  }
+  const p = uri.path;
+  return (
+    /\/(node_modules|\.git|out|dist|build|coverage|\.vscode-test)\//.test(p) ||
+    p.endsWith('.log')
+  );
 }

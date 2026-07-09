@@ -95,6 +95,15 @@ class TrailViewProvider implements vscode.WebviewViewProvider {
   }
 
   /**
+   * Signals the webview that a build failed, triggering the inferno effect.
+   */
+  public postBuildFailed(): void {
+    if (this.view && this.ready) {
+      this.view.webview.postMessage({ type: 'buildFailed' });
+    }
+  }
+
+  /**
    * Builds the webview HTML with a strict Content Security Policy and a nonce
    * guarding the single bundled script.
    * @param webview The webview to build HTML for.
@@ -208,7 +217,10 @@ export function activate(context: vscode.ExtensionContext): FrontierBuddyApi {
   );
 
   context.subscriptions.push(
-    createActivityMonitor((text) => pushStatus(text, 'heuristic'))
+    createActivityMonitor(
+      (text) => pushStatus(text, 'heuristic'),
+      () => provider.postBuildFailed()
+    )
   );
 
   return {

@@ -40,6 +40,8 @@
     fireRed: '#e23a1a',
     fireOrange: '#ff8c1a',
     fireYellow: '#ffd24a',
+    burntGround: '#c1441b',
+    char: '#2e211d',
     ink: '#101010',
     bubble: '#ffffff'
   };
@@ -192,12 +194,13 @@
    * Draws the sky, procedural mountains (varied ridge + snow + shadows), and the
    * ground band.
    */
-  function drawBackground() {
+  function drawBackground(inferno) {
     px(0, 0, VW, VH, COLORS.sky);
 
-    // First pass: ridge heights + purple fill. A continuous rolling base keeps
-    // the range connected, while a sharpened peak term gives pointed ridges (no
-    // flat clamp, so there are no plateaus).
+    // First pass: ridge heights + fill. Purple normally, charred during a build
+    // inferno. A continuous rolling base keeps the range connected, while a
+    // sharpened peak term gives pointed ridges (no flat clamp, no plateaus).
+    const mtnColor = inferno ? COLORS.char : COLORS.mountain;
     const tops = new Array(VW);
     for (let x = 0; x < VW; x++) {
       const base = 8 + 2 * Math.sin(x * 0.055 + 0.4) + 1.4 * Math.sin(x * 0.12 + 1.6);
@@ -205,10 +208,12 @@
       const jag = 1.4 * hash(x);
       const top = Math.round(MTN_BASE - (base + point + jag));
       tops[x] = top;
-      px(x, top, 1, MTN_BASE - top, COLORS.mountain);
+      px(x, top, 1, MTN_BASE - top, mtnColor);
     }
 
-    // Second pass: snowcaps on the tall peaks + jagged black crevices.
+    // Second pass: snowcaps (embers during inferno) + jagged black crevices.
+    const capColor = inferno ? COLORS.fireOrange : COLORS.snow;
+    const fleckColor = inferno ? COLORS.fireRed : COLORS.snow;
     for (let x = 0; x < VW; x++) {
       const top = tops[x];
       const left = x > 0 ? tops[x - 1] : 99;
@@ -216,13 +221,13 @@
       const tall = top < MTN_BASE - 9;
 
       if (tall && top <= left && top <= right) {
-        // Snowcap on a local peak, trailing onto the shoulders.
-        px(x, top, 1, 2, COLORS.snow);
-        if (left <= top + 1) px(x - 1, left, 1, 1, COLORS.snow);
-        if (right <= top + 1) px(x + 1, right, 1, 1, COLORS.snow);
+        // Snowcap (or ember) on a local peak, trailing onto the shoulders.
+        px(x, top, 1, 2, capColor);
+        if (left <= top + 1) px(x - 1, left, 1, 1, capColor);
+        if (right <= top + 1) px(x + 1, right, 1, 1, capColor);
       } else if (tall && hash(x * 3.7) > 0.86) {
-        // Sparse snow flecks along the ridge.
-        px(x, top, 1, 1, COLORS.snow);
+        // Sparse flecks along the ridge.
+        px(x, top, 1, 1, fleckColor);
       }
 
       // Jagged black crevices descending from just below the ridge.
@@ -238,9 +243,9 @@
       }
     }
 
-    px(0, GROUND_Y, VW, VH - GROUND_Y, COLORS.ground);
+    px(0, GROUND_Y, VW, VH - GROUND_Y, inferno ? COLORS.burntGround : COLORS.ground);
 
-    drawScenery();
+    drawScenery(inferno);
   }
 
   // ---- Scenery (regional landscape features) ----
@@ -292,13 +297,13 @@
   /**
    * Draws all current scenery features, anchored just above the terrain.
    */
-  function drawScenery() {
+  function drawScenery(inferno) {
     for (let i = 0; i < scenery.length; i++) {
       const it = scenery[i];
       if (it.type === 'river') {
-        drawRiver(it.x + 9, it.y, it.h);
+        drawRiver(it.x + 9, it.y, it.h, inferno);
       } else if (it.type === 'pond') {
-        drawPond(it.x, it.y);
+        drawPond(it.x, it.y, inferno);
       } else if (it.type === 'mound') {
         drawMound(it.x, it.y);
       } else {
@@ -313,17 +318,19 @@
    * @param {number} baseY Row of the base (near the terrain).
    * @param {number} h Height of the river in pixels.
    */
-  function drawRiver(cx, baseY, h) {
+  function drawRiver(cx, baseY, h, inferno) {
+    const bodyC = inferno ? COLORS.fireOrange : COLORS.b;
+    const glowC = inferno ? COLORS.fireYellow : COLORS.waterLight;
     for (let i = 0; i < h; i++) {
       const yy = baseY - i;
       const t = i / h; // 0 at base, 1 at top
       const halfw = Math.max(0, Math.round((1 - t) * 8));
       const wob = Math.round(1.5 * Math.sin(i * 0.8));
       for (let dx = -halfw; dx <= halfw; dx++) {
-        px(cx + wob + dx, yy, 1, 1, COLORS.b);
+        px(cx + wob + dx, yy, 1, 1, bodyC);
       }
       if (i % 3 === 0) {
-        px(cx + wob, yy, 1, 1, COLORS.waterLight);
+        px(cx + wob, yy, 1, 1, glowC);
       }
     }
   }
@@ -333,19 +340,21 @@
    * @param {number} x Left column.
    * @param {number} baseY Row of the base (near the terrain).
    */
-  function drawPond(x, baseY) {
+  function drawPond(x, baseY, inferno) {
     const cx = x + 10;
     const cy = baseY - 3;
     const rw = 10;
     const rh = 3;
+    const bodyC = inferno ? COLORS.fireOrange : COLORS.b;
+    const glowC = inferno ? COLORS.fireYellow : COLORS.waterLight;
     for (let dy = -rh; dy <= rh; dy++) {
       for (let dx = -rw; dx <= rw; dx++) {
         if ((dx * dx) / (rw * rw) + (dy * dy) / (rh * rh) <= 1) {
-          px(cx + dx, cy + dy, 1, 1, COLORS.b);
+          px(cx + dx, cy + dy, 1, 1, bodyC);
         }
       }
     }
-    px(cx - 5, cy - 1, 5, 1, COLORS.waterLight);
+    px(cx - 5, cy - 1, 5, 1, glowC);
     px(cx - rw, cy, 2, 1, COLORS.rock);
     px(cx + rw - 2, cy + 1, 2, 1, COLORS.rock);
     px(cx + 3, cy - rh, 1, 1, COLORS.rockLight);
@@ -526,14 +535,37 @@
     drawFlameSide(x + 46, 1, top, now);
   }
 
+  /**
+   * Draws fireballs raining down across the whole panel (build-failure inferno).
+   * @param {number} now performance.now() timestamp.
+   */
+  function drawFireballs(now) {
+    const count = Math.max(5, Math.ceil(VW / 34));
+    const span = VH + 12;
+    for (let i = 0; i < count; i++) {
+      const speed = 0.03 + hash(i * 1.7) * 0.05;
+      const fx = Math.round(hash(i * 2.9) * (VW - 2)) + 1;
+      const fy = Math.round(((now * speed + hash(i) * 1000) % span) - 6);
+      // Upward trailing tail.
+      px(fx, fy - 4, 1, 1, COLORS.fireRed);
+      px(fx, fy - 3, 1, 1, COLORS.fireRed);
+      px(fx, fy - 2, 1, 1, COLORS.fireOrange);
+      // Head: small blob with a bright core.
+      px(fx, fy - 1, 1, 1, COLORS.fireOrange);
+      px(fx - 1, fy, 3, 1, COLORS.fireOrange);
+      px(fx, fy + 1, 1, 1, COLORS.fireOrange);
+      px(fx, fy, 1, 1, COLORS.fireYellow);
+    }
+  }
+
   // ---- Speech bubble ----
   /**
    * Draws a speech bubble with an upward tail below the terrain.
    * @param {string} text
    */
-  function drawBubble(text) {
+  function drawBubble(text, danger) {
     const fontPx = 7;
-    ctx.font = fontPx * scale + 'px "Courier New", monospace';
+    ctx.font = (danger ? 'bold ' : '') + fontPx * scale + 'px "Courier New", monospace';
     ctx.textBaseline = 'middle';
 
     const padX = 5;
@@ -544,12 +576,15 @@
     // Vertically centered within the green ground band.
     const by = Math.round(GROUND_Y + (VH - GROUND_Y - h) / 2);
 
+    const borderCol = danger ? COLORS.fireRed : COLORS.ink;
+    const textCol = danger ? COLORS.fireRed : COLORS.ink;
+
     // Border, then fill (a plain rectangle, no tail).
-    px(bx - 1, by - 1, w + 2, h + 2, COLORS.ink);
+    px(bx - 1, by - 1, w + 2, h + 2, borderCol);
     px(bx, by, w, h, COLORS.bubble);
 
     // Text.
-    ctx.fillStyle = COLORS.ink;
+    ctx.fillStyle = textCol;
     ctx.fillText(text, offsetX + (bx + padX) * scale, offsetY + (by + h / 2) * scale);
   }
 
@@ -587,14 +622,23 @@
   let lastFireAt = 0;
   let nextFireDelay = randomFireDelay();
 
+  // Build-failure "inferno": until this time the whole scene burns.
+  const INFERNO_MS = 15000;
+  let infernoUntil = 0;
+
   // Latest status received from the extension host.
   let latestStatus = null; // { text: string, at: number }
   let lastShownAt = 0;
 
   window.addEventListener('message', (event) => {
     const msg = event.data;
-    if (msg && msg.type === 'status' && typeof msg.text === 'string') {
+    if (!msg) {
+      return;
+    }
+    if (msg.type === 'status' && typeof msg.text === 'string') {
       latestStatus = { text: msg.text, at: performance.now() };
+    } else if (msg.type === 'buildFailed') {
+      infernoUntil = performance.now() + INFERNO_MS;
     }
   });
 
@@ -646,6 +690,12 @@
         state = State.TRAVERSING;
       }
     }
+
+    // Build-failure inferno forces the danger bubble for its full duration.
+    if (now < infernoUntil) {
+      currentText = 'Build failed!';
+      bubbleUntil = infernoUntil;
+    }
   }
 
   /**
@@ -657,18 +707,23 @@
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    drawBackground();
+    const inferno = now < infernoUntil;
+    drawBackground(inferno);
 
     if (state !== State.OFFSCREEN) {
       const altLegs = Math.floor(now / 150) % 2 === 1;
       drawWagon(Math.round(wagonX), altLegs, now);
-      if (now < fireUntil) {
+      if (now < fireUntil || inferno) {
         drawFlames(Math.round(wagonX), GROUND_Y - GROUND_OFFSET, now);
       }
     }
 
+    if (inferno) {
+      drawFireballs(now);
+    }
+
     if (now < bubbleUntil && currentText) {
-      drawBubble(currentText);
+      drawBubble(currentText, inferno);
     }
   }
 
