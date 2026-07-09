@@ -5,6 +5,10 @@
   "version": "1.0.0",
   "publisher": "frontier-buddy",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gnelson-bantha/FrontierBuddy.git"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
