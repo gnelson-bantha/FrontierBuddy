@@ -37,6 +37,9 @@
     rock: '#9a9a9a',
     rockLight: '#cfcfcf',
     rockDark: '#4f4f4f',
+    fireRed: '#e23a1a',
+    fireOrange: '#ff8c1a',
+    fireYellow: '#ffd24a',
     ink: '#101010',
     bubble: '#ffffff'
   };
@@ -417,15 +420,24 @@
 
   // ---- Sprite blit ----
   /**
-   * Draws one wheel: an orange disc with a white hub.
+   * Draws one wheel: an orange disc with spokes that spin counter-clockwise.
    * @param {number} cx Center column in virtual pixels.
    * @param {number} cy Center row in virtual pixels.
+   * @param {number} now performance.now() timestamp, drives the rotation.
    */
-  function drawWheel(cx, cy) {
+  function drawWheel(cx, cy, now) {
     pxDisc(cx, cy, WHEEL_R, COLORS.o);
-    // White spokes (plus shape) inside the orange rim.
-    px(cx, cy - (WHEEL_R - 1), 1, (WHEEL_R - 1) * 2 + 1, COLORS.W);
-    px(cx - (WHEEL_R - 1), cy, (WHEEL_R - 1) * 2 + 1, 1, COLORS.W);
+    // Three white spokes. Screen y is down, so a decreasing angle rotates the
+    // spokes counter-clockwise as time advances.
+    const spin = -now * 0.005;
+    for (let s = 0; s < 3; s++) {
+      const ang = spin + (s * 2 * Math.PI) / 3;
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      for (let rr = 1; rr <= WHEEL_R; rr++) {
+        px(Math.round(cx + dx * rr), Math.round(cy + dy * rr), 1, 1, COLORS.W);
+      }
+    }
     // Hub accent.
     px(cx, cy, 1, 1, COLORS.b);
   }
@@ -436,8 +448,9 @@
    * alternate, so no ghost wheels or jitter can appear.
    * @param {number} x Left column of the sprite in virtual pixels.
    * @param {boolean} altLegs Whether to draw the alternate leg frame.
+   * @param {number} now performance.now() timestamp, drives the wheel spin.
    */
-  function drawWagon(x, altLegs) {
+  function drawWagon(x, altLegs, now) {
     const top = GROUND_Y - GROUND_OFFSET;
 
     // Base sprite (ox + wagon body, no wheels or legs).
@@ -457,8 +470,8 @@
 
     // Axle, then wheels on top so the hubs stay crisp.
     px(x + WHEEL_FRONT_CX, top + WHEEL_CY - 1, WHEEL_BACK_CX - WHEEL_FRONT_CX, 2, COLORS.o);
-    drawWheel(x + WHEEL_FRONT_CX, top + WHEEL_CY);
-    drawWheel(x + WHEEL_BACK_CX, top + WHEEL_CY);
+    drawWheel(x + WHEEL_FRONT_CX, top + WHEEL_CY, now);
+    drawWheel(x + WHEEL_BACK_CX, top + WHEEL_CY, now);
 
     // Legs (two-frame walk cycle), drawn over the ox body.
     const legs = altLegs ? LEGS_B : LEGS_A;
@@ -470,6 +483,47 @@
         }
       }
     }
+  }
+
+  // ---- Fire ----
+  /**
+   * Draws animated flames erupting from one side of the canopy.
+   * @param {number} edgeX Column at the canopy edge.
+   * @param {number} dir Direction the flames lick (-1 left, +1 right).
+   * @param {number} top Sprite top row.
+   * @param {number} now performance.now() timestamp.
+   */
+  function drawFlameSide(edgeX, dir, top, now) {
+    const rows = [3, 5, 7, 9, 11];
+    for (let a = 0; a < rows.length; a++) {
+      const ay = top + rows[a];
+      const seed = a * 1.7 + (dir > 0 ? 9 : 0);
+      const flick = 0.5 + 0.5 * Math.sin(now * 0.02 + seed);
+      const noise = hash(a + (dir > 0 ? 40 : 0) + Math.floor(now / 130));
+      const len = 3 + Math.round(flick * 4 + noise * 3);
+      let fx = edgeX + dir;
+      let fy = ay;
+      for (let k = 0; k < len; k++) {
+        const frac = (k + 1) / len;
+        const c =
+          frac > 0.72 ? COLORS.fireYellow : frac > 0.34 ? COLORS.fireOrange : COLORS.fireRed;
+        px(fx, fy, 1, 1, c);
+        if (k < 2) px(fx, fy - 1, 1, 1, COLORS.fireOrange);
+        fx += dir;
+        if (Math.sin(now * 0.03 + seed + k * 0.9) > -0.2) fy -= 1;
+      }
+    }
+  }
+
+  /**
+   * Draws the wagon fire: flames out of both sides of the canopy.
+   * @param {number} x Left column of the sprite.
+   * @param {number} top Sprite top row.
+   * @param {number} now performance.now() timestamp.
+   */
+  function drawFlames(x, top, now) {
+    drawFlameSide(x + 25, -1, top, now);
+    drawFlameSide(x + 46, 1, top, now);
   }
 
   // ---- Speech bubble ----
@@ -508,6 +562,16 @@
   const BUBBLE_MS = 2600; // how long each speech bubble stays up
   const OFFSCREEN_MS = 2000;
 
+  // Fire variables
+  const FIRE_INTERVAL_MIN_MS = 30000; // a fire breaks out every 30-60 seconds
+  const FIRE_INTERVAL_MAX_MS = 60000;
+  const FIRE_MS = 5000; // and lasts 5 seconds
+
+  /** @returns {number} a random delay (ms) until the next fire, in [MIN, MAX]. */
+  function randomFireDelay() {
+    return FIRE_INTERVAL_MIN_MS + Math.random() * (FIRE_INTERVAL_MAX_MS - FIRE_INTERVAL_MIN_MS);
+  }
+
   // Fractions of the panel width (right-to-left) at which an idle bubble may pop
   // up when there's nothing real to report. Real statuses appear immediately.
   const IDLE_FRACTIONS = [0.75, 0.5, 0.25];
@@ -516,6 +580,12 @@
   let stateUntil = 0;
   let bubbleUntil = 0;
   let currentText = '';
+
+  // Fire timing: fireUntil is when the current fire ends; lastFireAt gates the
+  // once-a-minute cadence.
+  let fireUntil = 0;
+  let lastFireAt = 0;
+  let nextFireDelay = randomFireDelay();
 
   // Latest status received from the extension host.
   let latestStatus = null; // { text: string, at: number }
@@ -535,6 +605,14 @@
   function update(now) {
     if (state === State.TRAVERSING) {
       wagonX -= SPEED;
+
+      // Start a fire about once a minute (only while the wagon is on screen).
+      if (lastFireAt === 0) lastFireAt = now;
+      if (now - lastFireAt >= nextFireDelay) {
+        fireUntil = now + FIRE_MS;
+        lastFireAt = now;
+        nextFireDelay = randomFireDelay(); // new random gap for the next one
+      }
 
       // Show a fresh real / heuristic status right away, without stopping.
       if (latestStatus && latestStatus.at > lastShownAt) {
@@ -583,7 +661,10 @@
 
     if (state !== State.OFFSCREEN) {
       const altLegs = Math.floor(now / 150) % 2 === 1;
-      drawWagon(Math.round(wagonX), altLegs);
+      drawWagon(Math.round(wagonX), altLegs, now);
+      if (now < fireUntil) {
+        drawFlames(Math.round(wagonX), GROUND_Y - GROUND_OFFSET, now);
+      }
     }
 
     if (now < bubbleUntil && currentText) {
