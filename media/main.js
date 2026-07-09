@@ -451,18 +451,35 @@
     px(cx, cy, 1, 1, COLORS.b);
   }
 
+  // Column boundary between the ox (head + body, columns 0..OX_MAX_COL) and the
+  // wagon (canvas, body, tongue, columns > OX_MAX_COL). On death only the ox
+  // flips, free of the yoke; the wagon and tongue stay put.
+  const OX_MAX_COL = 17;
+  // The standing ox's top (horn) row, used as the reflection reference so the
+  // dead ox lands belly-up on the ground with its legs pointing skyward.
+  const OX_TOP_ROW = 10;
+
   /**
-   * Draws the wagon + ox: the base sprite, the two wheels + axle, and the
-   * animated legs. The wheels and wagon never move between frames; only the legs
-   * alternate, so no ghost wheels or jitter can appear.
+   * Draws the wagon + ox: the base sprite, the two wheels + axle, and the legs.
+   * Alive, the wagon rolls and only the legs alternate. When the ox dies it flips
+   * belly-up (reflected about the ground contact) while the wagon halts and the
+   * wheels freeze; the wagon itself stays level.
    * @param {number} x Left column of the sprite in virtual pixels.
    * @param {boolean} altLegs Whether to draw the alternate leg frame.
    * @param {number} now performance.now() timestamp, drives the wheel spin.
+   * @param {boolean} oxDead Whether the ox-death event is active.
    */
-  function drawWagon(x, altLegs, now) {
+  function drawWagon(x, altLegs, now, oxDead) {
     const top = GROUND_Y - GROUND_OFFSET;
 
-    // Base sprite (ox + wagon body, no wheels or legs).
+    /**
+     * Reflects a sprite row about the ground contact so the ox lies on its back.
+     * @param {number} sr Sprite-space row.
+     * @returns {number} The virtual row to draw at.
+     */
+    const flipRow = (sr) => top + GROUND_OFFSET + OX_TOP_ROW - sr;
+
+    // Base sprite (ox + wagon body, no wheels or legs). Only the ox flips.
     for (let r = 0; r < SPRITE.length; r++) {
       const row = SPRITE[r];
       for (let c = 0; c < row.length; c++) {
@@ -471,24 +488,43 @@
           continue;
         }
         const color = COLORS[ch];
-        if (color) {
+        if (!color) {
+          continue;
+        }
+        if (oxDead && c <= OX_MAX_COL) {
+          px(x + c, flipRow(r), 1, 1, color);
+        } else {
           px(x + c, top + r, 1, 1, color);
         }
       }
     }
 
-    // Axle, then wheels on top so the hubs stay crisp.
+    // Axle, then wheels on top so the hubs stay crisp; their spin freezes while
+    // the wagon is halted.
+    const spinNow = oxDead ? oxDeadStart : now;
     px(x + WHEEL_FRONT_CX, top + WHEEL_CY - 1, WHEEL_BACK_CX - WHEEL_FRONT_CX, 2, COLORS.o);
-    drawWheel(x + WHEEL_FRONT_CX, top + WHEEL_CY, now);
-    drawWheel(x + WHEEL_BACK_CX, top + WHEEL_CY, now);
+    drawWheel(x + WHEEL_FRONT_CX, top + WHEEL_CY, spinNow);
+    drawWheel(x + WHEEL_BACK_CX, top + WHEEL_CY, spinNow);
 
-    // Legs (two-frame walk cycle), drawn over the ox body.
-    const legs = altLegs ? LEGS_B : LEGS_A;
-    for (let lr = 0; lr < legs.length; lr++) {
-      const row = legs[lr];
-      for (let c = 0; c < row.length; c++) {
-        if (row[c] === 'W') {
-          px(x + c, top + GROUND_OFFSET - 2 + lr, 1, 1, COLORS.W);
+    if (oxDead) {
+      // A static leg frame, flipped to point upward from the belly-up ox.
+      for (let lr = 0; lr < LEGS_A.length; lr++) {
+        const row = LEGS_A[lr];
+        for (let c = 0; c < row.length; c++) {
+          if (row[c] === 'W' && c <= OX_MAX_COL) {
+            px(x + c, flipRow(GROUND_OFFSET - 2 + lr), 1, 1, COLORS.W);
+          }
+        }
+      }
+    } else {
+      // Legs (two-frame walk cycle), drawn over the ox body.
+      const legs = altLegs ? LEGS_B : LEGS_A;
+      for (let lr = 0; lr < legs.length; lr++) {
+        const row = legs[lr];
+        for (let c = 0; c < row.length; c++) {
+          if (row[c] === 'W') {
+            px(x + c, top + GROUND_OFFSET - 2 + lr, 1, 1, COLORS.W);
+          }
         }
       }
     }
@@ -607,6 +643,22 @@
     return FIRE_INTERVAL_MIN_MS + Math.random() * (FIRE_INTERVAL_MAX_MS - FIRE_INTERVAL_MIN_MS);
   }
 
+  // Ox-death "meeting request" event: the wagon halts, the ox flips belly-up, and
+  // a bubble mourns the ox for OX_DEATH_MS. It recurs on a random 75-120s cadence
+  // and is exclusive with the fire.
+  const OX_DEATH_INTERVAL_MIN_MS = 75000;
+  const OX_DEATH_INTERVAL_MAX_MS = 120000;
+  const OX_DEATH_MS = 10000; // the event lasts 10 seconds
+  const OX_DEATH_TEXT = 'The ox got a meeting request.';
+
+  /** @returns {number} a random delay (ms) until the next ox death, in [MIN, MAX]. */
+  function randomOxDeathDelay() {
+    return (
+      OX_DEATH_INTERVAL_MIN_MS +
+      Math.random() * (OX_DEATH_INTERVAL_MAX_MS - OX_DEATH_INTERVAL_MIN_MS)
+    );
+  }
+
   // Fractions of the panel width (right-to-left) at which an idle bubble may pop
   // up when there's nothing real to report. Real statuses appear immediately.
   const IDLE_FRACTIONS = [0.75, 0.5, 0.25];
@@ -621,6 +673,13 @@
   let fireUntil = 0;
   let lastFireAt = 0;
   let nextFireDelay = randomFireDelay();
+
+  // Ox-death timing: oxDeadUntil is when the ox revives; oxDeadStart marks the
+  // flip start (freezes the wheels); lastOxDeathAt gates the recurring cadence.
+  let oxDeadUntil = 0;
+  let oxDeadStart = 0;
+  let lastOxDeathAt = 0;
+  let nextOxDeathDelay = randomOxDeathDelay();
 
   // Build-failure "inferno": until this time the whole scene burns.
   const INFERNO_MS = 15000;
@@ -648,18 +707,40 @@
    */
   function update(now) {
     if (state === State.TRAVERSING) {
-      wagonX -= SPEED;
+      // Trigger the ox-death event on its recurring cadence (only on screen).
+      if (lastOxDeathAt === 0) lastOxDeathAt = now;
+      if (now >= oxDeadUntil && now - lastOxDeathAt >= nextOxDeathDelay) {
+        oxDeadStart = now;
+        oxDeadUntil = now + OX_DEATH_MS;
+        lastOxDeathAt = now;
+        nextOxDeathDelay = randomOxDeathDelay(); // new random gap for the next one
+      }
+      const oxDead = now < oxDeadUntil;
 
-      // Start a fire about once a minute (only while the wagon is on screen).
+      // The wagon halts while the ox is down; otherwise it trundles left.
+      if (!oxDead) {
+        wagonX -= SPEED;
+      }
+
+      // Start a fire about once a minute (only on screen and while the ox is
+      // alive — the ox-death event is exclusive with the fire).
       if (lastFireAt === 0) lastFireAt = now;
-      if (now - lastFireAt >= nextFireDelay) {
+      if (!oxDead && now - lastFireAt >= nextFireDelay) {
         fireUntil = now + FIRE_MS;
         lastFireAt = now;
         nextFireDelay = randomFireDelay(); // new random gap for the next one
       }
 
+      if (oxDead) {
+        // Suppress any lingering flames, defer the next fire, and mourn the ox.
+        fireUntil = 0;
+        lastFireAt = now;
+        currentText = OX_DEATH_TEXT;
+        bubbleUntil = oxDeadUntil;
+      }
+
       // Show a fresh real / heuristic status right away, without stopping.
-      if (latestStatus && latestStatus.at > lastShownAt) {
+      if (!oxDead && latestStatus && latestStatus.at > lastShownAt) {
         currentText = latestStatus.text;
         lastShownAt = latestStatus.at;
         bubbleUntil = now + BUBBLE_MS;
@@ -667,6 +748,7 @@
 
       // Otherwise pop an idle bubble as the wagon passes each threshold.
       if (
+        !oxDead &&
         nextIdleIndex < IDLE_FRACTIONS.length &&
         wagonX <= VW * IDLE_FRACTIONS[nextIdleIndex]
       ) {
@@ -711,9 +793,10 @@
     drawBackground(inferno);
 
     if (state !== State.OFFSCREEN) {
+      const oxDead = now < oxDeadUntil;
       const altLegs = Math.floor(now / 150) % 2 === 1;
-      drawWagon(Math.round(wagonX), altLegs, now);
-      if (now < fireUntil || inferno) {
+      drawWagon(Math.round(wagonX), altLegs, now, oxDead);
+      if (!oxDead && (now < fireUntil || inferno)) {
         drawFlames(Math.round(wagonX), GROUND_Y - GROUND_OFFSET, now);
       }
     }
