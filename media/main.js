@@ -693,7 +693,7 @@
 
     // Build-failure inferno forces the danger bubble for its full duration.
     if (now < infernoUntil) {
-      currentText = 'Build failed!';
+      currentText = 'Build died of dysentery.';
       bubbleUntil = infernoUntil;
     }
   }
