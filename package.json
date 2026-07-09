@@ -1,8 +1,8 @@
 {
   "name": "frontier-buddy",
   "displayName": "FrontierBuddy",
-  "description": "A cute pixel-art covered wagon that trundles across a panel and narrates what your editor is up to.",
-  "version": "1.0.0",
+  "description": "A cute pixel-art covered wagon that trundles across a panel and narrates what your editor is up to. It's probably the dumbest thing I've ever made, but I hope it makes you smile.",
+  "version": "1.0.1",
   "publisher": "GeorgiaNelson",
   "license": "MIT",
   "icon": "media/icon.png",
