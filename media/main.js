@@ -43,7 +43,15 @@
     burntGround: '#c1441b',
     char: '#2e211d',
     ink: '#101010',
-    bubble: '#ffffff'
+    bubble: '#ffffff',
+    sandTerrain: '#cba135', // desert floor during the sandstorm event
+    mummyLight: '#e6a867', // sandstorm highlight (billow crowns)
+    mummyBase: '#d2691e', // sandstorm face base tone
+    mummyMid: '#a0522d', // sandstorm face midtone shading
+    mummyDark: '#704214', // sandstorm face dark shading
+    mummyDarker: '#4a2c0d', // sandstorm deep shadow / crevices
+    cactus: '#4a7a3a', // saguaro body
+    cactusDark: '#2f5226' // saguaro outline / shadow
   };
 
   // ---- Sprite: ox + covered wagon, facing left. One char per pixel. ----
@@ -194,56 +202,64 @@
    * Draws the sky, procedural mountains (varied ridge + snow + shadows), and the
    * ground band.
    */
-  function drawBackground(inferno) {
+  function drawBackground(inferno, sandstorm) {
     px(0, 0, VW, VH, COLORS.sky);
 
-    // First pass: ridge heights + fill. Purple normally, charred during a build
-    // inferno. A continuous rolling base keeps the range connected, while a
-    // sharpened peak term gives pointed ridges (no flat clamp, no plateaus).
-    const mtnColor = inferno ? COLORS.char : COLORS.mountain;
-    const tops = new Array(VW);
-    for (let x = 0; x < VW; x++) {
-      const base = 8 + 2 * Math.sin(x * 0.055 + 0.4) + 1.4 * Math.sin(x * 0.12 + 1.6);
-      const point = 10.5 * Math.pow(Math.abs(Math.sin(x * 0.085 + 0.9)), 2.2);
-      const jag = 1.4 * hash(x);
-      const top = Math.round(MTN_BASE - (base + point + jag));
-      tops[x] = top;
-      px(x, top, 1, MTN_BASE - top, mtnColor);
-    }
-
-    // Second pass: snowcaps (embers during inferno) + jagged black crevices.
-    const capColor = inferno ? COLORS.fireOrange : COLORS.snow;
-    const fleckColor = inferno ? COLORS.fireRed : COLORS.snow;
-    for (let x = 0; x < VW; x++) {
-      const top = tops[x];
-      const left = x > 0 ? tops[x - 1] : 99;
-      const right = x < VW - 1 ? tops[x + 1] : 99;
-      const tall = top < MTN_BASE - 9;
-
-      if (tall && top <= left && top <= right) {
-        // Snowcap (or ember) on a local peak, trailing onto the shoulders.
-        px(x, top, 1, 2, capColor);
-        if (left <= top + 1) px(x - 1, left, 1, 1, capColor);
-        if (right <= top + 1) px(x + 1, right, 1, 1, capColor);
-      } else if (tall && hash(x * 3.7) > 0.86) {
-        // Sparse flecks along the ridge.
-        px(x, top, 1, 1, fleckColor);
+    if (!sandstorm) {
+      // First pass: ridge heights + fill. Purple normally, charred during a build
+      // inferno. A continuous rolling base keeps the range connected, while a
+      // sharpened peak term gives pointed ridges (no flat clamp, no plateaus).
+      const mtnColor = inferno ? COLORS.char : COLORS.mountain;
+      const tops = new Array(VW);
+      for (let x = 0; x < VW; x++) {
+        const base = 8 + 2 * Math.sin(x * 0.055 + 0.4) + 1.4 * Math.sin(x * 0.12 + 1.6);
+        const point = 10.5 * Math.pow(Math.abs(Math.sin(x * 0.085 + 0.9)), 2.2);
+        const jag = 1.4 * hash(x);
+        const top = Math.round(MTN_BASE - (base + point + jag));
+        tops[x] = top;
+        px(x, top, 1, MTN_BASE - top, mtnColor);
       }
 
-      // Jagged black crevices descending from just below the ridge.
-      const bodyH = MTN_BASE - top;
-      if (bodyH > 5 && hash(x * 1.7) > 0.84) {
-        const len = 3 + Math.floor(hash(x * 4.3) * (bodyH - 4));
-        let cxx = x;
-        for (let k = 2; k < 2 + len; k++) {
-          if (top + k >= MTN_BASE - 1) break;
-          px(cxx, top + k, 1, 1, COLORS.ink);
-          cxx += hash(x * 9.1 + k * 2.7) > 0.5 ? 1 : -1;
+      // Second pass: snowcaps (embers during inferno) + jagged black crevices.
+      const capColor = inferno ? COLORS.fireOrange : COLORS.snow;
+      const fleckColor = inferno ? COLORS.fireRed : COLORS.snow;
+      for (let x = 0; x < VW; x++) {
+        const top = tops[x];
+        const left = x > 0 ? tops[x - 1] : 99;
+        const right = x < VW - 1 ? tops[x + 1] : 99;
+        const tall = top < MTN_BASE - 9;
+
+        if (tall && top <= left && top <= right) {
+          // Snowcap (or ember) on a local peak, trailing onto the shoulders.
+          px(x, top, 1, 2, capColor);
+          if (left <= top + 1) px(x - 1, left, 1, 1, capColor);
+          if (right <= top + 1) px(x + 1, right, 1, 1, capColor);
+        } else if (tall && hash(x * 3.7) > 0.86) {
+          // Sparse flecks along the ridge.
+          px(x, top, 1, 1, fleckColor);
+        }
+
+        // Jagged black crevices descending from just below the ridge.
+        const bodyH = MTN_BASE - top;
+        if (bodyH > 5 && hash(x * 1.7) > 0.84) {
+          const len = 3 + Math.floor(hash(x * 4.3) * (bodyH - 4));
+          let cxx = x;
+          for (let k = 2; k < 2 + len; k++) {
+            if (top + k >= MTN_BASE - 1) break;
+            px(cxx, top + k, 1, 1, COLORS.ink);
+            cxx += hash(x * 9.1 + k * 2.7) > 0.5 ? 1 : -1;
+          }
         }
       }
     }
 
-    px(0, GROUND_Y, VW, VH - GROUND_Y, inferno ? COLORS.burntGround : COLORS.ground);
+    px(
+      0,
+      GROUND_Y,
+      VW,
+      VH - GROUND_Y,
+      sandstorm ? COLORS.sandTerrain : inferno ? COLORS.burntGround : COLORS.ground
+    );
 
     drawScenery(inferno);
   }
@@ -306,6 +322,8 @@
         drawPond(it.x, it.y, inferno);
       } else if (it.type === 'mound') {
         drawMound(it.x, it.y);
+      } else if (it.type === 'cactus') {
+        drawCactus(it.x, it.y, it.h, it.arms);
       } else {
         drawRocks(it.x, it.y, it.side);
       }
@@ -425,6 +443,70 @@
     drawBoulder(x, baseY, bw, bh);
     const sx = side === 'left' ? x - (sw - overlap) : x + bw - overlap;
     drawBoulder(sx, baseY, sw, sh);
+  }
+
+  // ---- Cacti (sandstorm event) ----
+  /**
+   * Builds a field of saguaro cacti scattered across the black band, replacing
+   * the usual scenery during the sandstorm. Each sits on the terrain top.
+   * @returns {Array<{type: string, x: number, y: number, h: number, arms: Array<{up: number, side: number}>}>}
+   */
+  function generateCactusField() {
+    const n = Math.max(4, Math.min(8, Math.round(VW / 60)));
+    const slotW = VW / n;
+    const maxH = GROUND_Y - MTN_BASE - 2;
+    const items = [];
+    for (let s = 0; s < n; s++) {
+      const minX = Math.round(s * slotW) + 4;
+      const maxX = Math.round((s + 1) * slotW) - 8;
+      const x = minX + Math.floor(Math.random() * Math.max(1, maxX - minX));
+      const h = Math.max(8, Math.min(maxH, 10 + Math.floor(Math.random() * 10)));
+      const arms = [];
+      const armCount = Math.floor(Math.random() * 3); // 0..2 arms
+      for (let a = 0; a < armCount; a++) {
+        arms.push({
+          up: 3 + Math.floor(Math.random() * Math.max(1, h - 6)),
+          side: Math.random() < 0.5 ? -1 : 1
+        });
+      }
+      items.push({ type: 'cactus', x, y: GROUND_Y - 1, h, arms });
+    }
+    return items;
+  }
+
+  /**
+   * Draws a single pixel saguaro: a vertical trunk with 0-2 upturned arms.
+   * @param {number} x Trunk's left column.
+   * @param {number} baseY Row of the base (on the terrain top).
+   * @param {number} h Trunk height in pixels.
+   * @param {Array<{up: number, side: number}>} arms Arm attachments.
+   */
+  function drawCactus(x, baseY, h, arms) {
+    const trunkW = 2;
+    // Trunk with a dark rim on each side for definition.
+    for (let k = 0; k < h; k++) {
+      px(x, baseY - k, trunkW, 1, COLORS.cactus);
+    }
+    px(x - 1, baseY - h + 1, 1, h, COLORS.cactusDark);
+    px(x + trunkW, baseY - h + 1, 1, h, COLORS.cactusDark);
+    px(x, baseY - h, trunkW, 1, COLORS.cactus);
+
+    for (let i = 0; i < arms.length; i++) {
+      const arm = arms[i];
+      const ay = baseY - arm.up;
+      const dir = arm.side;
+      const reach = 3;
+      const rise = 4;
+      const startX = dir < 0 ? x - 1 : x + trunkW;
+      for (let j = 0; j < reach; j++) {
+        px(dir < 0 ? startX - j : startX + j, ay, 1, 1, COLORS.cactus);
+      }
+      const elbowX = dir < 0 ? startX - (reach - 1) : startX + (reach - 1);
+      for (let j = 0; j <= rise; j++) {
+        px(elbowX, ay - j, 1, 1, COLORS.cactus);
+      }
+      px(elbowX + (dir < 0 ? -1 : 1), ay, 1, 1, COLORS.cactusDark);
+    }
   }
 
   // ---- Sprite blit ----
@@ -594,6 +676,223 @@
     }
   }
 
+  // ---- Sandstorm ("The Mummy") ----
+  /**
+   * Fills an axis-aligned ellipse of pixels centered at (cx, cy).
+   * @param {number} cx
+   * @param {number} cy
+   * @param {number} rx Horizontal radius.
+   * @param {number} ry Vertical radius.
+   * @param {string} color
+   */
+  function pxEllipse(cx, cy, rx, ry, color) {
+    for (let dy = -ry; dy <= ry; dy++) {
+      for (let dx = -rx; dx <= rx; dx++) {
+        if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1) {
+          px(Math.round(cx + dx), Math.round(cy + dy), 1, 1, color);
+        }
+      }
+    }
+  }
+
+  /**
+   * Draws the Mummy's gaunt, open-mouthed roaring face in right-facing profile,
+   * shaded across three sand tones (dark at the back of the skull, lit at the
+   * front) so it reads clearly against the churning storm. The face looks toward
+   * the storm's direction of travel.
+   * @param {number} cx Face center column.
+   * @param {number} cy Face center row.
+   * @param {number} now performance.now() timestamp (reserved for subtle motion).
+   */
+  /**
+   * Draws the Mummy's gaunt, open-mouthed roaring face in right-facing profile,
+   * shaded across the sand tones (dark at the back of the skull, lit at the
+   * front) so it reads clearly against the churning storm. The profile is
+   * authored at a nominal half-height of 20 and scaled to the requested `ry`.
+   * @param {number} cx Face center column.
+   * @param {number} cy Face center row.
+   * @param {number} now performance.now() timestamp (reserved for subtle motion).
+   * @param {number} ry Half-height of the face in virtual pixels.
+   */
+  function drawMummyFace(cx, cy, now, ry) {
+    const light = COLORS.mummyLight;
+    const base = COLORS.mummyBase;
+    const mid = COLORS.mummyMid;
+    const dark = COLORS.mummyDark;
+    const darker = COLORS.mummyDarker;
+    const s = ry / 20; // the profile is designed at ry = 20
+
+    /**
+     * Front (right) profile offset from center at a design-space row: forehead,
+     * brow ridge, jutting nose, set-in upper lip, then the protruding chin of the
+     * lower jaw.
+     * @param {number} dd Design row (-20..20).
+     * @returns {number} Front offset in design units.
+     */
+    const frontEdge = (dd) => {
+      const n = 1 - (dd * dd) / 400;
+      const rootv = n > 0 ? Math.sqrt(n) : 0;
+      let re = 9 * rootv;
+      re += 3.2 * Math.exp(-((dd + 5) * (dd + 5)) / 12); // brow ridge
+      re += 4.4 * Math.exp(-(dd * dd) / 5); // nose
+      re -= 1.6 * Math.exp(-((dd - 4) * (dd - 4)) / 5); // set-in upper lip
+      re += 3.4 * Math.exp(-((dd - 13) * (dd - 13)) / 9); // chin / lower jaw front
+      return re;
+    };
+
+    // Silhouette + shading in one per-pixel pass. The back of the skull dithers
+    // into the surrounding billows (no hard edge); the front is lit.
+    for (let dy = -ry; dy <= ry; dy++) {
+      const ny = dy / ry;
+      const dd = ny * 20;
+      const norm = 1 - ny * ny;
+      if (norm <= 0) {
+        continue;
+      }
+      const rootv = Math.sqrt(norm);
+      let le = 11 * rootv;
+      if (dd > 4) {
+        le -= (dd - 4) * 0.9; // angle the jaw up toward the hinge at the back
+      }
+      le = Math.max(0, le);
+
+      const y = cy + dy;
+      const xl = Math.round(cx - le * s);
+      const xr = Math.round(cx + frontEdge(dd) * s);
+      const w = xr - xl;
+      if (w <= 0) {
+        continue;
+      }
+      for (let x = xl; x < xr; x++) {
+        const f = (x - xl) / w; // 0 back .. 1 front
+        // Back third dissolves into the billows so the skull fades, not edges.
+        if (f < 0.3 && hash(x * 3.1 + y * 1.7) > f / 0.3) {
+          continue;
+        }
+        const color = f < 0.32 ? dark : f < 0.58 ? mid : f < 0.82 ? base : light;
+        px(x, y, 1, 1, color);
+      }
+    }
+
+    // Feature helpers (design offsets scaled by s).
+    const fx = (dxd) => cx + Math.round(dxd * s);
+    const fy = (dyd) => cy + Math.round(dyd * s);
+    const fr = (v) => Math.max(1, Math.round(v * s));
+
+    // Roaring open mouth: a dark cavity biting in from the front between the
+    // upper teeth and the lower jaw, which visually splits the two masses.
+    for (let dy = -ry; dy <= ry; dy++) {
+      const dd = (dy / ry) * 20;
+      if (dd < 4.5 || dd > 10.5) {
+        continue;
+      }
+      const xrF = cx + frontEdge(dd) * s;
+      const mx0 = Math.round(xrF - 8 * s);
+      const mx1 = Math.round(xrF - s);
+      if (mx1 > mx0) {
+        px(mx0, cy + dy, mx1 - mx0, 1, darker);
+      }
+    }
+    // Lit upper-teeth line along the top of the mouth.
+    px(fx(2), fy(5), fr(6), fr(1), base);
+    // Jaw line: a shadow under the cheek running back toward the hinge.
+    px(fx(-2), fy(11), fr(8), fr(1), dark);
+
+    // Deep-set eye beneath the brow ridge.
+    pxEllipse(fx(4), fy(-4), fr(2), fr(2), darker);
+    px(fx(0), fy(-8), fr(7), fr(1), dark); // brow shadow
+  }
+
+  // Billow shading ramp, light crown to deep crevice.
+  const BILLOW_TONES = [
+    COLORS.mummyLight,
+    COLORS.mummyBase,
+    COLORS.mummyMid,
+    COLORS.mummyDark,
+    COLORS.mummyDarker
+  ];
+
+  /**
+   * Draws one billow lobe as a top-lit sphere: vertical tone bands from a light
+   * crown to a dark underside, with a rim shadow on the lower edge so overlapping
+   * lobes read as rolling billows instead of flat speckle.
+   * @param {number} cx Lobe center column.
+   * @param {number} cy Lobe center row.
+   * @param {number} r Lobe radius.
+   * @param {number} tone 0..1 per-lobe lightness variation.
+   */
+  function drawBillowLobe(cx, cy, r, tone) {
+    const r2 = r * r;
+    const shift = tone > 0.7 ? -1 : tone < 0.3 ? 1 : 0;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2 + r) {
+          continue;
+        }
+        const frac = (dy + r) / (2 * r); // 0 crown .. 1 underside
+        let band = frac < 0.16 ? 0 : frac < 0.4 ? 1 : frac < 0.64 ? 2 : frac < 0.85 ? 3 : 4;
+        band += shift;
+        // Rim shadow along the lower outer edge for billow separation.
+        if (d2 > r2 - r && dy > -r * 0.2) {
+          band += 1;
+        }
+        band = Math.max(0, Math.min(4, band));
+        px(cx + dx, cy + dy, 1, 1, BILLOW_TONES[band]);
+      }
+    }
+  }
+
+  /**
+   * Draws the full-height sandstorm wall as an opaque mass of rolling, top-lit
+   * billows (nothing behind shows through) with the Mummy's profile face riding
+   * at the storm's leading front. Positioned by the wall's left edge.
+   * @param {number} stormLeftX The wall's left edge in virtual pixels.
+   * @param {number} now performance.now() timestamp, animates the churn.
+   */
+  function drawSandstorm(stormLeftX, now) {
+    const feather = 12; // soft leading/trailing edge width
+
+    // 1. Opaque shadow base so crevices between billows read as deep shade and
+    // the terrain/backdrop never show through the wall's core.
+    const bodyLeft = Math.round(stormLeftX + feather);
+    const bodyRight = Math.round(stormLeftX + stormWidth - feather);
+    if (bodyRight > bodyLeft) {
+      px(bodyLeft, 0, bodyRight - bodyLeft, VH, COLORS.mummyDark);
+    }
+
+    // 2. Overlapping billow lobes. Top rows are drawn first so lower billows
+    // overlap them, stacking into a rolling cloud rather than flat speckle.
+    const spacing = 10;
+    const cols = Math.round(stormWidth / spacing);
+    const rows = Math.round(VH / spacing) + 1;
+    for (let gy = -1; gy <= rows; gy++) {
+      for (let gx = -1; gx <= cols + 1; gx++) {
+        const seed = gx * 12.7 + gy * 5.3;
+        const cxp =
+          stormLeftX + gx * spacing + hash(seed) * spacing + 2.5 * Math.sin(now * 0.0015 + seed);
+        const cyp = gy * spacing + hash(seed + 1.3) * spacing + 1.5 * Math.cos(now * 0.002 + seed * 1.4);
+        const edge = Math.min(cxp - stormLeftX, stormLeftX + stormWidth - cxp);
+        if (edge < -6) {
+          continue;
+        }
+        // Fully packed core; thin only within the soft leading/trailing edges.
+        if (edge < feather && hash(seed + 4.2) > edge / feather) {
+          continue;
+        }
+        const r = 6 + Math.floor(hash(seed + 2.9) * 4); // 6..9 big billows
+        drawBillowLobe(Math.round(cxp), Math.round(cyp), r, hash(seed + 8.1));
+      }
+    }
+
+    // 3. The roaring profile face rides at the storm's leading front (right edge),
+    // nearly as tall as the cloud with a little margin top and bottom so it blends.
+    const faceMargin = 8;
+    const faceRy = Math.round((VH - 2 * faceMargin) / 2);
+    const faceCx = stormLeftX + stormWidth - 40;
+    drawMummyFace(faceCx, Math.round(VH / 2), now, faceRy);
+  }
+
   // ---- Speech bubble ----
   /**
    * Draws a speech bubble with an upward tail below the terrain.
@@ -625,13 +924,40 @@
   }
 
   // ---- State machine ----
-  const State = { TRAVERSING: 0, OFFSCREEN: 1 };
+  const State = { TRAVERSING: 0, OFFSCREEN: 1, SANDSTORM: 2, SANDSTORM_WAIT: 3 };
   let state = State.TRAVERSING;
   let wagonX = VW + 4;
 
   const SPEED = 0.4; // virtual px per frame
   const BUBBLE_MS = 2600; // how long each speech bubble stays up
   const OFFSCREEN_MS = 2000;
+
+  // Sandstorm ("The Mummy") event: after a random 15-25 completed rounds, a
+  // full-height sand wall bearing the Mummy's roaring face sweeps left-to-right
+  // and engulfs the schooner. A "round" is one full right-to-left traversal.
+  const SANDSTORM_MIN_ROUNDS = 15;
+  const SANDSTORM_MAX_ROUNDS = 25;
+  const STORM_SPEED = 0.6; // virtual px per frame, rightward
+  const SANDSTORM_WAIT_MS = 5000; // empty-desert beat before the default scene returns
+  const SANDSTORM_TEXT = 'Dysentery is only the beginning.';
+
+  /** @returns {number} an integer round count in [MIN, MAX] before the next storm. */
+  function randomSandstormRound() {
+    return (
+      SANDSTORM_MIN_ROUNDS +
+      Math.floor(Math.random() * (SANDSTORM_MAX_ROUNDS - SANDSTORM_MIN_ROUNDS + 1))
+    );
+  }
+
+  // Completed traversals since the last storm, and the threshold that triggers it.
+  let roundCount = 0;
+  let nextSandstormRound = randomSandstormRound();
+
+  // Sandstorm runtime: stormX is the wall's left edge, stormWidth its span, and
+  // schoonerConsumed hides the wagon once the wall fully covers it.
+  let stormX = 0;
+  let stormWidth = 0;
+  let schoonerConsumed = false;
 
   // Fire variables
   const FIRE_INTERVAL_MIN_MS = 30000; // a fire breaks out every 30-60 seconds
@@ -702,6 +1028,24 @@
   });
 
   /**
+   * Begins the sandstorm event: resets the round counter, themes the scene with a
+   * sand floor and cacti, and launches the storm wall from off the left edge.
+   * @param {number} now performance.now() timestamp.
+   */
+  function enterSandstorm(now) {
+    roundCount = 0;
+    nextSandstormRound = randomSandstormRound();
+    wagonX = VW + 4;
+    schoonerConsumed = false;
+    stormWidth = Math.max(160, Math.round(VW * 0.7));
+    stormX = -stormWidth;
+    scenery = generateCactusField();
+    currentText = SANDSTORM_TEXT;
+    bubbleUntil = now + 1000;
+    state = State.SANDSTORM;
+  }
+
+  /**
    * Advances the simulation state.
    * @param {number} now performance.now() timestamp.
    */
@@ -763,18 +1107,56 @@
         state = State.OFFSCREEN;
         stateUntil = now + OFFSCREEN_MS;
         bubbleUntil = 0;
+        roundCount++; // a full right-to-left traversal completed
       }
     } else if (state === State.OFFSCREEN) {
       if (now >= stateUntil) {
+        if (roundCount >= nextSandstormRound) {
+          enterSandstorm(now);
+        } else {
+          wagonX = VW + 4;
+          nextIdleIndex = 0;
+          scenery = generateScenery();
+          state = State.TRAVERSING;
+        }
+      }
+    } else if (state === State.SANDSTORM) {
+      // The schooner keeps trundling left until the wall fully swallows it.
+      if (!schoonerConsumed) {
+        wagonX -= SPEED;
+      }
+      stormX += STORM_SPEED;
+      // Fully covered once the wall's leading (right) edge clears the schooner's
+      // right edge (the whole sprite is inside the storm), or if it slips off the
+      // left edge first.
+      if (!schoonerConsumed && (stormX + stormWidth >= wagonX + SPRITE_W || wagonX < -SPRITE_W)) {
+        schoonerConsumed = true;
+      }
+      // Keep the themed bubble up for the sweep.
+      currentText = SANDSTORM_TEXT;
+      bubbleUntil = now + 1000;
+      // Once the wall has fully exited the right edge, hold an empty desert.
+      if (stormX > VW) {
+        state = State.SANDSTORM_WAIT;
+        stateUntil = now + SANDSTORM_WAIT_MS;
+        bubbleUntil = 0;
+      }
+    } else if (state === State.SANDSTORM_WAIT) {
+      if (now >= stateUntil) {
+        // Restore the default scene and resume counting toward the next storm.
         wagonX = VW + 4;
         nextIdleIndex = 0;
         scenery = generateScenery();
+        lastFireAt = now;
+        lastOxDeathAt = now;
         state = State.TRAVERSING;
       }
     }
 
-    // Build-failure inferno forces the danger bubble for its full duration.
-    if (now < infernoUntil) {
+    // Build-failure inferno forces the danger bubble for its full duration,
+    // except while the sandstorm owns the scene.
+    const sandstormActive = state === State.SANDSTORM || state === State.SANDSTORM_WAIT;
+    if (!sandstormActive && now < infernoUntil) {
       currentText = 'Build died of dysentery.';
       bubbleUntil = infernoUntil;
     }
@@ -789,16 +1171,28 @@
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const inferno = now < infernoUntil;
-    drawBackground(inferno);
+    const sandstorm = state === State.SANDSTORM || state === State.SANDSTORM_WAIT;
+    const inferno = !sandstorm && now < infernoUntil;
+    drawBackground(inferno, sandstorm);
 
-    if (state !== State.OFFSCREEN) {
-      const oxDead = now < oxDeadUntil;
+    // Hide the schooner while off screen, during the post-storm empty desert, and
+    // once the storm has fully engulfed it.
+    const schoonerHidden =
+      state === State.OFFSCREEN ||
+      state === State.SANDSTORM_WAIT ||
+      (state === State.SANDSTORM && schoonerConsumed);
+    if (!schoonerHidden) {
+      const oxDead = !sandstorm && now < oxDeadUntil;
       const altLegs = Math.floor(now / 150) % 2 === 1;
       drawWagon(Math.round(wagonX), altLegs, now, oxDead);
-      if (!oxDead && (now < fireUntil || inferno)) {
+      if (!sandstorm && !oxDead && (now < fireUntil || inferno)) {
         drawFlames(Math.round(wagonX), GROUND_Y - GROUND_OFFSET, now);
       }
+    }
+
+    // The storm wall + face render above the schooner and cacti.
+    if (state === State.SANDSTORM) {
+      drawSandstorm(Math.round(stormX), now);
     }
 
     if (inferno) {
